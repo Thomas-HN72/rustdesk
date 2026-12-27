@@ -1,0 +1,130 @@
+# Schlanker Branding-Build: nur Windows x64, manuell oder per Tag branding-v*.
+# Diese Datei gehoert nach .github/workflows/branding-windows.yml im Fork.
+# master bleibt reiner Upstream-Sync; das Branding wendet
+# branding/apply-branding.py erst im Build auf den Checkout an.
+name: Branding Windows Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: "App-/Produktname"
+        default: "Thomas Heiß IT Solutions"
+      server_host:
+        description: "Eigener ID-Server (hbbs), ohne Port"
+        default: "rust.thomas-tanja.dsmynas.com"
+      server_key:
+        description: "Public Key des eigenen Servers (id_ed25519.pub)"
+        default: "bLwmxyVrwjnfy9uTXjIpLnxiT3tsoHjulqCdqDDFLbA="
+  push:
+    tags: ["branding-v*"]
+
+# Nur lesen: Artefakt-Upload braucht kein Schreibrecht. Genau das fehlende
+# Schreibrecht laesst die Upstream-Workflows im Fork mit startup_failure
+# abbrechen (flutter-build.yml verlangt contents: write zum Publizieren).
+permissions:
+  contents: read
+
+env:
+  APP_NAME: ${{ inputs.app_name || vars.APP_NAME || 'Thomas Heiß IT Solutions' }}
+  EXE_NAME: ${{ vars.EXE_NAME || 'Thomas-Heiss-IT-Solutions' }}
+  SERVER_HOST: ${{ inputs.server_host || vars.SERVER_HOST || '' }}
+  SERVER_KEY: ${{ inputs.server_key || vars.SERVER_KEY || '' }}
+  # Versionen aus .github/workflows/flutter-build.yml (env-Block) uebernehmen,
+  # bei Upstream-Updates dort abgleichen:
+  FLUTTER_VERSION: "3.24.5"
+  RUST_VERSION: "1.75"
+  LLVM_VERSION: "15.0.6"
+  VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
+
+jobs:
+  generate-bridge:
+    uses: ./.github/workflows/bridge.yml
+    with:
+      use-cache: true
+
+  build-windows-x64:
+    needs: [generate-bridge]
+    runs-on: windows-2022
+    steps:
+      - name: Checkout (mit Submodulen)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Bridge-Dateien holen
+        uses: actions/download-artifact@v4
+        with:
+          name: bridge-artifact
+          path: ./
+
+      - name: Branding anwenden
+        shell: bash
+        run: |
+          python -m pip install --quiet Pillow
+          python branding/apply-branding.py
+
+      - name: LLVM und Clang
+        uses: KyleMayes/install-llvm-action@v2
+        with:
+          version: ${{ env.LLVM_VERSION }}
+
+      - name: Flutter installieren
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          architecture: x64
+
+      - name: RustDesk-Custom-Engine einsetzen (x64, wie Upstream)
+        run: |
+          flutter doctor -v
+          flutter precache --windows
+          Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile windows-x64-release.zip
+          Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
+          mv -Force windows-x64-release/* C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
+
+      - name: Flutter patchen (wie Upstream, nur 3.24.5)
+        shell: bash
+        run: |
+          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff $(dirname $(dirname $(which flutter)))
+          cd $(dirname $(dirname $(which flutter)))
+          git apply flutter_3.24.4_dropdown_menu_enableFilter.diff || true
+
+      - name: Flutter-Pakete (Lockfile)
+        working-directory: flutter
+        run: flutter pub get --enforce-lockfile
+
+      - name: Rust-Toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: x86_64-pc-windows-msvc
+          components: rustfmt
+
+      - name: vcpkg einrichten
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgDirectory: C:\vcpkg
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
+
+      - name: vcpkg-Abhaengigkeiten
+        shell: bash
+        env:
+          VCPKG_DEFAULT_HOST_TRIPLET: x64-windows-static
+        run: |
+          $VCPKG_ROOT/vcpkg install --triplet x64-windows-static \
+            --x-install-root="$VCPKG_ROOT/installed"
+
+      - name: Bauen (portable, Flutter, wie Upstream x64)
+        run: |
+          python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
+          mv ./flutter/build/windows/x64/runner/Release ./ausgabe
+
+      - name: Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.EXE_NAME }}-windows-x64
+          path: ausgabe/
+          if-no-files-found: error
