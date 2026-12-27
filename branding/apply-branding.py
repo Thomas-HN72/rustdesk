@@ -4,7 +4,9 @@ auf dem frischen Checkout angewendet, nie im Repo eingecheckt.
 So bleibt master ein reiner Upstream-Sync und Updates zerfallen nicht.
 
 Konfiguration ueber Umgebungsvariablen:
-  APP_NAME      Anzeigename, Standard: Thomas Heiß IT Solutions
+  APP_NAME      interner App-Name (nur A-Z, 0-9, - und _, sonst schlaegt die
+              Windows-Installation fehl), Standard: Thomas-Heiss-IT-Solutions
+  DISPLAY_NAME  Anzeigename in Versionsinfo, Standard: Thomas Heiß IT Solutions
   EXE_NAME      Dateiname ohne .exe, Standard: Thomas-Heiss-IT-Solutions
   SERVER_HOST   eigener ID-Server (hbbs), z. B. rustdesk.example.de (ohne Port)
   SERVER_KEY    Public Key des eigenen Servers (id_ed25519.pub)
@@ -17,7 +19,10 @@ Ohne logo.png bleibt das Upstream-Icon.
 import os, re, sys
 from pathlib import Path
 
-APP_NAME = os.environ.get("APP_NAME", "Thomas Heiß IT Solutions")
+APP_NAME = os.environ.get("APP_NAME", "Thomas-Heiss-IT-Solutions")
+DISPLAY_NAME = os.environ.get("DISPLAY_NAME", "Thomas Heiß IT Solutions")
+if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", APP_NAME):
+    sys.exit(f"APP_NAME ungueltig fuer Windows-Installation: {APP_NAME!r} (nur Buchstaben, Zahlen, - und _)")
 EXE_NAME = os.environ.get("EXE_NAME", "Thomas-Heiss-IT-Solutions")
 SERVER_HOST = os.environ.get("SERVER_HOST", "").strip()
 SERVER_KEY = os.environ.get("SERVER_KEY", "").strip()
@@ -54,11 +59,11 @@ if SERVER_KEY:
 patch("flutter/windows/CMakeLists.txt", r'set\(BINARY_NAME "rustdesk"\)',
       f'set(BINARY_NAME "{EXE_NAME}")')
 rc = "flutter/windows/runner/Runner.rc"
-patch(rc, r'VALUE "CompanyName", ".*?"', f'VALUE "CompanyName", "{APP_NAME}"', required=False)
-patch(rc, r'VALUE "FileDescription", ".*?"', f'VALUE "FileDescription", "{APP_NAME} Remote Desktop"', required=False)
+patch(rc, r'VALUE "CompanyName", ".*?"', f'VALUE "CompanyName", "{DISPLAY_NAME}"', required=False)
+patch(rc, r'VALUE "FileDescription", ".*?"', f'VALUE "FileDescription", "{DISPLAY_NAME} Remote Desktop"', required=False)
 patch(rc, r'VALUE "InternalName", ".*?"', f'VALUE "InternalName", "{EXE_NAME}"', required=False)
 patch(rc, r'VALUE "OriginalFilename", ".*?"', f'VALUE "OriginalFilename", "{EXE_NAME}.exe"', required=False)
-patch(rc, r'VALUE "ProductName", ".*?"', f'VALUE "ProductName", "{APP_NAME}"', required=False)
+patch(rc, r'VALUE "ProductName", ".*?"', f'VALUE "ProductName", "{DISPLAY_NAME}"', required=False)
 
 # 3) Logo -> Icons (nur wenn branding/logo.png vorhanden)
 logo = ROOT / "branding" / "logo.png"
