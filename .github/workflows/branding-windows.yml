@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
     inputs:
       app_name:
-        description: "App-/Produktname"
-        default: "Thomas Heiß IT Solutions"
+        description: "Interner App-Name (nur A-Z, 0-9, - und _)"
+        default: "Thomas-Heiss-IT-Solutions"
       server_host:
         description: "Eigener ID-Server (hbbs), ohne Port"
         default: "rust.thomas-tanja.dsmynas.com"
@@ -26,7 +26,8 @@ permissions:
   contents: read
 
 env:
-  APP_NAME: ${{ inputs.app_name || vars.APP_NAME || 'Thomas Heiß IT Solutions' }}
+  APP_NAME: ${{ inputs.app_name || vars.APP_NAME || 'Thomas-Heiss-IT-Solutions' }}
+  DISPLAY_NAME: 'Thomas Heiß IT Solutions'
   EXE_NAME: ${{ vars.EXE_NAME || 'Thomas-Heiss-IT-Solutions' }}
   SERVER_HOST: ${{ inputs.server_host || vars.SERVER_HOST || '' }}
   SERVER_KEY: ${{ inputs.server_key || vars.SERVER_KEY || '' }}
